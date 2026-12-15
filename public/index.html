@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MintSleuth — Solana Token Due-Diligence Agent</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #12181f; --panel2: #171f28; --line: #26313d;
+    --text: #e8eef4; --muted: #8fa3b5; --accent: #4ade80; --accent2: #38bdf8;
+    --warn: #fbbf24; --bad: #f87171; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: .2px; }
+  h1 .sleuth { color: var(--accent); }
+  .tag { color: var(--muted); font-size: 14px; }
+  .badge { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--accent2); }
+  .badge.demo { color: var(--warn); border-color: #4a3a14; }
+  .demo-banner { display: none; margin-top: 14px; padding: 10px 14px; border: 1px solid #4a3a14; background: #1d1807; border-radius: 10px; color: #fcd34d; font-size: 13.5px; }
+  .ask { display: flex; gap: 8px; margin-top: 22px; }
+  .ask input { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); padding: 12px 14px; font-size: 15px; }
+  .ask button { background: var(--accent); color: #06280f; border: 0; border-radius: 10px; padding: 12px 20px; font-weight: 700; cursor: pointer; }
+  .ask button:disabled { opacity: .5; cursor: wait; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { font-size: 13px; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 5px 11px; cursor: pointer; background: transparent; }
+  .chip:hover { color: var(--text); border-color: var(--accent2); }
+  .thread { margin-top: 28px; display: flex; flex-direction: column; gap: 22px; }
+  .bubble-user { align-self: flex-end; background: #12324a; border: 1px solid #1d4b6b; padding: 10px 14px; border-radius: 14px 14px 4px 14px; max-width: 85%; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .verdict { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .verdict .word { font-family: var(--mono); font-size: 24px; font-weight: 800; padding: 8px 14px; border-radius: 10px; }
+  .v-CLEARED { background: #0c2b18; color: var(--accent); }
+  .v-CAUTION { background: #2b230c; color: var(--warn); }
+  .v-HIGH_RISK { background: #2b160c; color: #fb923c; }
+  .v-AVOID { background: #2b0f0f; color: var(--bad); }
+  .scorebar { height: 8px; background: var(--panel2); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .scorebar > div { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+  h3 { margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  .trace { display: flex; flex-direction: column; gap: 0; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  .step:last-child { border-bottom: 0; }
+  .step .n { font-family: var(--mono); color: var(--accent2); text-align: center; }
+  .step .tool { font-family: var(--mono); font-size: 13px; color: var(--accent); }
+  .step .purpose { color: var(--muted); font-size: 13px; }
+  .step .summary { margin-top: 3px; }
+  .step .meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .sim { color: var(--warn); }
+  ul.reason { margin: 4px 0 0; padding-left: 18px; }
+  .flags { margin-top: 12px; }
+  .flag { background: #2b0f0f; border: 1px solid #572020; color: #fca5a5; border-radius: 8px; padding: 8px 12px; margin-top: 6px; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num { font-family: var(--mono); white-space: nowrap; }
+  .foot { color: var(--muted); font-size: 12.5px; margin-top: 14px; }
+  .err { color: var(--bad); }
+  .thinking { color: var(--muted); font-family: var(--mono); font-size: 13.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🕵️ Mint<span class="sleuth">Sleuth</span></h1>
+    <span class="tag">an autonomous due-diligence agent for Solana tokens</span>
+    <span class="badge" id="modeBadge">…</span>
+  </header>
+  <div class="demo-banner" id="demoBanner">
+    ⚠ <b>DEMO MODE</b> — no CoinGecko API key configured. The agent investigates two built-in
+    <b>fictional</b> sample tokens; every simulated tool call is labelled in the trace.
+    Set <code>COINGECKO_API_KEY</code> to investigate any real Solana mint.
+  </div>
+
+  <div class="ask">
+    <input id="q" type="text" placeholder="Ask in plain English — e.g. “Should I buy PawCoin?” or paste a mint address">
+    <button id="askBtn">Investigate</button>
+  </div>
+  <div class="chips" id="chips"></div>
+
+  <div class="thread" id="thread"></div>
+
+  <p class="foot">Market data: <b>CoinGecko API</b> · Onchain data: <b>Solana JSON-RPC</b> · MintSleuth is an automated research tool — not financial advice.</p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let mode = 'demo';
+fetch('/api/health').then(r => r.json()).then(h => {
+  mode = h.mode;
+  $('modeBadge').textContent = h.mode.toUpperCase() + ' MODE';
+  $('modeBadge').classList.toggle('demo', h.mode === 'demo');
+  $('demoBanner').style.display = h.mode === 'demo' ? 'block' : 'none';
+});
+
+const EXAMPLES = [
+  'Should I buy PawCoin?',
+  'Is MoonRocket safe, or is it a rug waiting to happen?',
+];
+EXAMPLES.forEach(q => {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.textContent = '“' + q + '”';
+  b.onclick = () => { $('q').value = q; ask(); };
+  $('chips').appendChild(b);
+});
+
+async function ask() {
+  const question = $('q').value.trim();
+  if (!question) return;
+  $('askBtn').disabled = true;
+  const user = document.createElement('div');
+  user.className = 'bubble-user'; user.textContent = question;
+  $('thread').appendChild(user);
+  const thinking = document.createElement('div');
+  thinking.className = 'thinking';
+  thinking.textContent = 'agent is planning an investigation…';
+  $('thread').appendChild(thinking);
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+    const data = await res.json();
+    thinking.remove();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    render(data);
+  } catch (e) {
+    thinking.innerHTML = '<span class="err">Investigation failed: ' + esc(e.message) + '</span>';
+  } finally {
+    $('askBtn').disabled = false;
+  }
+}
+
+function render(r) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  const traceHtml = r.trace.map(t => {
+    if (t.kind === 'tool') return `<div class="step"><div class="n">${t.step}</div><div>
+      <span class="tool">${esc(t.tool)}</span> ${t.simulated ? '<span class="sim">· SIMULATED</span>' : ''}
+      <div class="purpose">${esc(t.purpose)}</div>
+      <div class="summary">${esc(t.summary)}</div>
+      <div class="meta">source: ${esc(t.source)} · ${t.durationMs}ms</div></div></div>`;
+    if (t.kind === 'reasoning') return `<div class="step"><div class="n">${t.step}</div><div>
+      <span class="tool">synthesis</span>
+      <ul class="reason">${t.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div>`;
+    return `<div class="step"><div class="n">${t.step}</div><div>
+      <span class="tool">verdict</span><div class="summary"><b>${esc(t.verdict)}</b> — ${esc(t.headline)}</div></div></div>`;
+  }).join('');
+  const factorsHtml = r.factors.map(f => `<tr>
+      <td>${esc(f.label)}</td><td class="num">${f.score}/${f.max}</td>
+      <td>${esc(f.detail)}</td><td>${esc(f.source)}</td></tr>`).join('');
+  card.innerHTML = `
+    <div class="verdict">
+      <span class="word v-${r.verdict}">${esc(r.verdict.replace('_', ' '))}</span>
+      <div>
+        <div><b>${esc(r.token.name)} (${esc(r.token.symbol)})</b> — ${esc(r.verdictHeadline)}</div>
+        <div class="tag">Score ${r.score}/100 · ${esc(r.level)} · investigated in ${r.durationMs}ms · ${esc(r.mode)} mode</div>
+      </div>
+    </div>
+    <div class="scorebar"><div style="width:${r.score}%"></div></div>
+    ${r.flags.length ? `<div class="flags">${r.flags.map(f => `<div class="flag">⚠ ${esc(f)}</div>`).join('')}</div>` : ''}
+    <h3>Investigation trace — every number below came from a tool call</h3>
+    <div class="trace">${traceHtml}</div>
+    <h3>Scoring breakdown</h3>
+    <table><tr><th>Factor</th><th>Score</th><th>Evidence</th><th>Source</th></tr>${factorsHtml}</table>
+    <p class="foot">${esc(r.attribution)}</p>`;
+  $('thread').appendChild(card);
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+$('askBtn').onclick = ask;
+const _q = new URLSearchParams(location.search).get('q');
+if (_q) { $('q').value = _q; ask(); }
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') ask(); });
+</script>
+</body>
+</html>
